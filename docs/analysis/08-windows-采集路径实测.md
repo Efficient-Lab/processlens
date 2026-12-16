@@ -6,6 +6,7 @@
 | 环境 | Windows 11（10.0.26200），Windows SDK 10.0.26100.0，WPT/xperf，Rust 1.95.0，Node 24，WebView2 已装；采集测试经 UAC 提权执行 |
 | 目的 | 验证需求稿 §7.2 Windows 技术路线：ETW FileIo 文件事件、WFP 网络元数据、字节数与 hostname 来源、权限模型 |
 | 对应分析 | `02-desktop-app-engineer.md` TR-04/05/06/07/14、GAP-02；`01-product-manager.md` PM-09/PM-11 |
+| 平台交接 | `docs/handoff/Windows-平台交接.md` |
 
 ---
 

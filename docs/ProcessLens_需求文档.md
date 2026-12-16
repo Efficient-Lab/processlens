@@ -6,9 +6,9 @@
 | 项目 | 内容 |
 |------|------|
 | 文档类型 | 产品需求文档（PRD / SRS） |
-| 文档状态 | Draft v1.1（修正 NE entitlement 审批口径与 SIP-off 联调路径，见 §7.1/§10） |
+| 文档状态 | Draft v1.2（记录 ES entitlement 启用后的本地验证结果与 Bundle ID，见 §1.4/§7.1/§10） |
 | 平台 | macOS / Windows |
-| 日期 | 2026-09-27 |
+| 日期 | 2026-12-16 |
 | 上游文档 | `docs/ProcessLens_单App行为监控器_项目企划书.txt` |
 
 本文档将项目企划转化为可执行、可验证的需求条目。所有需求按模块编号，标注优先级（P0 = MVP 必须交付；P1 = 后续版本）。需求措辞遵循"只陈述观察事实"的产品原则。
@@ -36,7 +36,9 @@
 
 ### 1.4 Go/No-Go 前提
 
-macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Apple 申请。**entitlement 获批是 macOS 正式版的 Go/No-Go 条件**，须在开发初期（G0）即提交申请，不作为发布前补办的细节。它是 macOS 侧唯一需要 Apple 审批的能力：Network Extension 相关 capability 为自助开启（见 §7.1）。未获批期间 SIP 开启环境下 ES 客户端 exec 即被终止、无法运行（`docs/analysis/07` 实测）；官方认可的联调路径为审批期间临时禁用 SIP。
+macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Apple 申请。**entitlement 获批是 macOS 正式版的 Go/No-Go 条件**，须在开发初期（G0）即提交申请，不作为发布前补办的细节。它是 macOS 侧唯一需要 Apple 审批的能力：Network Extension 相关 capability 为自助开启（见 §7.1）。
+
+**当前状态（2026-12-16）**：Apple Developer 后台显示 App ID `com.efficient-lab.processlens`（explicit）的 Endpoint Security 状态为 `Assigned`，门户启用 capability 后开发签名路径与 Developer ID 分发签名路径均已验证：开发 profile（Mac Team）与 Developer ID Application 证书 + `DIRECT` 型 profile（UUID `c89bc53f-a307-42f9-9ca6-ca780e73ce28`，Entitlements 含 ES）签名的最小 App 在 SIP 开启环境均正常启动（不再 SIGKILL）。权限链路已全链路打通：非 root 返回 `ERR_NOT_PRIVILEGED`，root 无 Full Disk Access 返回 `ERR_NOT_PERMITTED`，**root + Full Disk Access 下 `es_new_client` 返回 `0`、`es_subscribe` 成功并收到事件**（OPEN/WRITE/CLOSE/UNLINK 等，带 pid + 进程路径归属）。公证流程已验证通过（`notarytool` Accepted、`stapler` 成功、`spctl` 返回 `accepted, source=Notarized Developer ID`）；正式发布时对最终产物执行同样的签名、公证与 staple 流程。详见 `docs/analysis/07` 状态更新。
 
 ---
 
@@ -104,7 +106,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 | 编号 | 需求 | 优先级 |
 |------|------|--------|
 | FR-3.1 | 采集归属进程的文件事件：READ / WRITE / CREATE / DELETE / RENAME | P0 |
-| FR-3.2 | 每条 FileEvent 记录：timestamp、process、operation、path、bytes（可选）、result；bytes 平台可得性不对称——Windows FileIo Read/Write 含 IoSize（已实测），macOS ES 文件事件无字节数（待 entitlement 获批后实测） | P0 |
+| FR-3.2 | 每条 FileEvent 记录：timestamp、process、operation、path、bytes（可选）、result；bytes 平台可得性不对称——Windows FileIo Read/Write 含 IoSize（已实测），macOS ES 文件事件无字节数（2026-12-16 本机 SDK 与实测确认：`es_event_write_t` 只有 target 指针，`es_event_close_t` 提供 modified 标志） | P0 |
 | FR-3.3 | 不采集文件内容；报告中不出现文件正文 | P0 |
 | FR-3.4 | 按路径、目录、进程三个维度聚合文件事件 | P0 |
 | FR-3.5 | 对命中可配置敏感路径列表的访问做中性标记（Sensitive Location Access），不作恶意判定 | P0 |
@@ -153,7 +155,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 | 编号 | 需求 | 优先级 |
 |------|------|--------|
 | NFR-1.1 | 监控不应明显拖慢被监控 App；高事件量场景下 UI 不卡死 | P0 |
-| NFR-1.2 | 按平台能力尽早过滤（macOS ES 进程级 mute 待获批后实测；Windows ETW FileIo 为全系统流、无 PID 内核过滤，用户态过滤成本计入性能预算）、用户层批处理，使用 ring buffer；只持久化目标 App 的事件；非归属事件不持久化、不进日志、不进崩溃转储 | P0 |
+| NFR-1.2 | 按平台能力尽早过滤（macOS ES 2026-12-16 实测：`es_mute_path` 600→0、`es_mute_process` 600→2；最小客户端 5s 9314 事件时 CPU 0.014s / RSS 4.7 MiB，mute Top 噪声路径后事件 -79%；需配合路径/进程规则过滤系统噪声；Windows ETW FileIo 为全系统流、无 PID 内核过滤，用户态过滤成本计入性能预算）、用户层批处理，使用 ring buffer；只持久化目标 App 的事件；非归属事件不持久化、不进日志、不进崩溃转储 | P0 |
 | NFR-1.3 | 10–30 分钟 Session 持续录制数据稳定、无丢失性故障（G2 验收） | P0 |
 
 ### NFR-2 隐私与安全
@@ -168,7 +170,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 
 | 编号 | 需求 | 优先级 |
 |------|------|--------|
-| NFR-3.1 | macOS 正式版必须取得 Endpoint Security entitlement，Network Extension 使用对应 Developer ID entitlement 配置 | P0（G0 启动） |
+| NFR-3.1 | macOS 正式版必须取得 Endpoint Security entitlement（2026-12-16 后台 `Assigned`；开发 profile 与 Developer ID `DIRECT` profile 均已含 ES 且 SIP 开启 exec 通过；root + Full Disk Access 下 `es_new_client` 成功并收到事件；公证流程已验证：`notarytool` Accepted + `spctl` accepted），Network Extension 使用对应 Developer ID entitlement 配置 | P0（G0 启动） |
 | NFR-3.2 | macOS 分发采用 Developer ID 签名 + 公证；不走 Mac App Store 仍需正确签名公证 | P0 |
 | NFR-3.3 | Windows 采集服务按最小必要权限运行，GUI 与采集层分离 | P0 |
 
@@ -184,7 +186,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 | 编号 | 需求 | 优先级 |
 |------|------|--------|
 | NFR-5.1 | Windows：建议最低支持 Windows 10 1809+（Kernel-File/Kernel-Network manifest 架构自 RS4 稳定，待多版本验证）；已实测基线 Windows 11 build 26200 + SDK 10.0.26100 | P0 |
-| NFR-5.2 | macOS：最低支持版本以系统扩展与 ES API 行为为准（建议 ≥13，待 entitlement 获批后实测） | P0 |
+| NFR-5.2 | macOS：最低支持版本以系统扩展与 ES API 行为为准（API 可用性分析：ES 10.15+，进程 mute 子集 12.0+，target path mute / invert muting 13.0+，`coalition` 需 message version ≥12；当前仅 macOS 27.3 实测，≥13 需在 13 真机/VM smoke test） | P0 |
 
 ---
 
@@ -208,8 +210,8 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 
 | 能力 | 技术 | 约束 |
 |------|------|------|
-| 进程 + 文件事件 | Endpoint Security System Extension | entitlement 需向 Apple 申请（macOS 侧唯一审批项）；审批期间可在 SIP 关闭的测试环境联调；用户需激活 System Extension 并授予 Full Disk Access（用户授权，非 entitlement） |
-| 网络流 | Network Extension Content Filter System Extension | entitlement 为自助开启，无需 Apple 审批；Developer ID 分发必须用 `-systemextension` 后缀值（`content-filter-provider-systemextension`）+ 手动签名/provisioning profile；宿主 App 需 `system-extension.install`（自助） |
+| 进程 + 文件事件 | Endpoint Security System Extension | entitlement 后台 `Assigned`（2026-12-16，App ID `com.efficient-lab.processlens`），门户启用后开发 profile 与 Developer ID `DIRECT` profile 均含 ES entitlement，SIP 开启环境 exec 正常；root + Full Disk Access 下 `es_new_client` 返回 0 并成功投递事件（2026-12-16 实测）；root 无 Full Disk Access 返回 `ERR_NOT_PERMITTED`，FDA 为采集硬依赖；macOS 侧唯一审批项，仅支持 Developer ID 分发（非 Mac App Store），公证流程已验证（`notarytool` Accepted + `spctl` accepted，2026-12-16）；用户需激活 System Extension 并授予 Full Disk Access（用户授权，非 entitlement） |
+| 网络流 | Network Extension Content Filter System Extension | entitlement 为自助开启，无需 Apple 审批；Developer ID 分发必须用 `-systemextension` 后缀值（`content-filter-provider-systemextension`）+ 手动签名 + profile；宿主 App 需 `system-extension.install`（自助）。**2026-12-16 已验证**：App ID 启用 `NETWORK_EXTENSIONS` 与 `SYSTEM_EXTENSION_INSTALL`；生成宿主 profile `processlens-ne-direct`（UUID `d65daeb6-f7f6-4825-bcfd-5ef4dffcdc71`）与 System Extension 独立 App ID `com.efficient-lab.processlens.content-filter` + profile `processlens-content-filter-direct`（UUID `59e8080d-b87e-4848-b0ff-acbbbd0e2acf`）；最小宿主 App + 嵌套 Content Filter System Extension 用 Developer ID 签名、`codesign --verify --deep --strict` 通过、公证 Accepted + `spctl` accepted。实际激活与运行留 G1 原型验证 |
 | UI / 数据层 | Tauri + Rust + SQLite | 系统扩展用原生 Swift/Obj-C/C 封装，经 IPC 与主 App 通信 |
 | 签名分发 | Developer ID + notarization | — |
 
@@ -258,8 +260,8 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 
 | 阶段 | 工作 | Gate |
 |------|------|------|
-| G0 权限申请 | 提交 Apple Endpoint Security entitlement（注明 Developer ID 分发意图）；验证 NE Developer ID 配置：`-systemextension` 后缀 entitlement 值 + 手动签名 + provisioning profile | ES 申请已提交；NE 无需审批、自助开启，仅需打通 Developer ID 签名链 |
-| G1 PoC | 拆为三项：①macOS 抓取目标 App 文件+网络事件并关联 process tree（依赖 ES entitlement 获批；审批期间可在 SIP-off 测试机联调——SIP 开启下未获批 exec 即终止）；②macOS PacketProvider 包级流量通道吞吐成本验证（决定 bytes 是否保留）；③Windows 抓取目标 App 文件+网络事件（采集面已实测可行，剩 FileObject→path 映射准确率与用户态过滤性能成本两个验证项） | 单 Session 数据可信 |
+| G0 权限申请 | 提交 Apple Endpoint Security entitlement（注明 Developer ID 分发意图）；验证 NE Developer ID 配置：`-systemextension` 后缀 entitlement 值 + 手动签名 + provisioning profile | Apple 后台 App ID `com.efficient-lab.processlens`（explicit）Endpoint Security = `Assigned`（2026-12-16）；开发 profile 与 Developer ID `DIRECT` profile 均已含 ES entitlement，SIP 开启环境 signed App 正常 exec（不再 SIGKILL）；root + Full Disk Access 下 `es_new_client` 返回 0、`es_subscribe` 成功并收到事件（2026-12-16）；公证流程已验证（`notarytool` Accepted + `spctl` accepted，2026-12-16）；**ES 与 NE Developer ID 签名链均已闭环**（NE 宿主/扩展 profile + `-systemextension` entitlement + 手动签名 + 公证验证，2026-12-16，见 `docs/analysis/07`） |
+| G1 PoC | 拆为三项：①macOS 抓取目标 App 文件+网络事件并关联 process tree（ES 权限链路 2026-12-16 已打通：entitlement → SIP exec → root + FDA → 事件投递；事件语义、mute 降噪、公证与开销已初测：CREATE/RENAME 路径完整、WRITE 无字节数、CLOSE modified、es_mute_path 600→0、es_mute_process 600→2、notarytool Accepted + spctl accepted、5s 9314 事件 CPU 0.014s/RSS 4.7MiB；**进程归属边界已确认**：直接父子链可见，双 fork 靠 original_ppid+EXEC 缓存，LaunchServices/open 与外部 XPC/AppleEvents 委托无法归因给调用者，coalition 可辅助关联 App 的 XPC/extension；NE 签名链 2026-12-16 已验证；剩真实 App+System Extension 原型关联准确率、系统扩展激活与实际运行、过滤开销与 macOS 13 兼容 smoke test）；②macOS PacketProvider 包级流量通道吞吐成本验证（决定 bytes 是否保留）；③Windows 抓取目标 App 文件+网络事件（2026-09-27 实测 11 项全部通过：ETW Kernel-File/Kernel-Network 通道、PID/路径字段、bytes/连接生命周期、基线快照、签名信号与 Rust 工具链；剩 FileObject→path 映射准确率与用户态过滤性能成本两个验证项；平台交接见 `docs/handoff/Windows-平台交接.md`） | 单 Session 数据可信 |
 | G2 Core | 统一事件模型、SQLite、聚合、Timeline、Export | 10–30 分钟 Session 稳定 |
 | G3 UX | App Picker、Summary、敏感路径、域名聚合、权限 onboarding | 非安全专业用户可看懂 |
 | G4 Beta | 签名、公证、安装/卸载、崩溃恢复、性能 | 真实用户环境可持续使用 |
@@ -270,7 +272,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 
 | 风险 | 影响 | 控制措施 |
 |------|------|----------|
-| Apple entitlement 未获批/审批慢 | macOS 核心功能无法正式分发（SIP 开启下未获批时 ES 客户端 exec 即被终止，已实测） | G0 第一天提交申请；审批期间用 SIP-off 测试机联调 PoC；延迟则 Windows beta 先行 |
+| ES/NE 权限与签名链路、公证与降噪已验证，进程归属边界与真实原型未闭环 | macOS 核心功能无法正式分发；用户误以为所有委托操作都能归因到目标 App | 2026-12-16 开发/Developer ID profile 均含 ES、SIP 开启 exec 正常、root + FDA 下 `es_new_client` 成功并收到事件；ES 与 NE 公证流程均已验证（Accepted + spctl accepted）；NE 签名链详见 `docs/analysis/07`；mute 与开销已初测；**归因边界**：直接父子链/子进程可见，LaunchServices 唤起的外部 App 与 XPC/AppleEvents 委托给外部服务的操作不可归因给调用者，产品文案与 UI 需明确“目标 App 及其进程树/coalition 成员”，并尽快用真实 App+System Extension 原型验证关联准确率与 macOS 13 兼容性 |
 | Helper/XPC 归属错误 | 漏掉或错算行为 | 签名/Bundle/父子进程多信号归属（FR-1.5）；Windows 侧以 Kernel-Network PID 字段 + WFP appId 多信号归属（已实测）；Processes 页展示归属依据供核对 |
 | 网络域名无法完整解析 | 只能看到 IP 或 hostname 不完整 | 诚实展示可得字段（FR-4.3）；DNS/flow 关联已升 P0（FR-4.4，Windows 实现路径已实测） |
 | Windows FileObject→path 映射错配 | 文件路径错误或缺失 | G1 专项验证映射准确率；缺失时降级展示 file object id + 卷路径；Plan B 为 minifilter 驱动（分发成本上升） |
@@ -280,7 +282,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 
 ### 外部依赖
 
-- Apple Endpoint Security entitlement 审批（macOS 唯一审批项，硬门槛；NE 为自助开启，无需审批）
+- Apple Endpoint Security entitlement 正式分发闭环（后台 `Assigned` 且门户已启用，2026-12-16，App ID `com.efficient-lab.processlens`；开发 profile 与 Developer ID `DIRECT` profile 均已验证 exec 生效，root + FDA 实测与公证流程验证通过；NE 为自助开启，无需审批）
 - Apple Developer ID 签名与公证服务
 - Windows 代码签名证书（OV/EV）与 SmartScreen 信誉积累（Windows beta 先行时为分发硬门槛）
 - 开源传播渠道：GitHub / HN / Reddit（品牌目标，非功能依赖）
@@ -298,4 +300,4 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 - Microsoft — ETW Kernel-Network：<https://learn.microsoft.com/windows/win32/etw/ms-windowskernelnetwork>
 - Microsoft — Windows Filtering Platform：<https://learn.microsoft.com/windows/win32/fwp/about-windows-filtering-platform>
 
-Windows 侧采集能力实测记录见 `docs/analysis/08-windows-采集路径实测.md`（2026-09-27，Windows 11 26200）。
+Windows 侧采集能力实测记录见 `docs/analysis/08-windows-采集路径实测.md`（2026-09-27，Windows 11 26200）；Windows 平台交接文档见 `docs/handoff/Windows-平台交接.md`（2026-12-16）。G0 计划与执行记录见 `docs/plan/G0-权限与签名验证计划.md`。
