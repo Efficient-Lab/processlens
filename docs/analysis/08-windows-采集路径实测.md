@@ -56,8 +56,8 @@ Kernel-File 事件流在本机实测的真实结构是：
 ### 4. 工程量的真实分布
 
 Windows 侧剩余不确定性集中在两处（G1 应设的实测项）：
-- **FileObject→path 映射准确率**：丢事件、对象复用、rename 链下的错配率未量化（本轮只验证了通道存在，未做长时序压力测试）
-- **用户态过滤成本**：4.6 万事件/2 秒的体量下，按 App 归属过滤的 CPU/内存预算需要 PoC 实测
+- **FileObject→path 映射准确率**：丢事件、对象复用、rename 链下的错配率未量化（本轮只验证了通道存在，未做长时序压力测试）——**已由 2026-12-16 G1 实机验证回填**：20s/2 线程真值 155,580 对全部匹配，precision/recall=1.0、mismatch_rate=0，详见下文「G1 管理员实机量化结果」
+- **用户态过滤成本**：4.6 万事件/2 秒的体量下，按 App 归属过滤的 CPU/内存预算需要 PoC 实测——**已由 2026-12-16 G1 实机验证回填**：release 构建 60s/2 线程 + loopback TCP，153k raw 事件/秒，CPU 4.859s ≈ 单核 8.71%，峰值 RSS 123.8 MiB，`etw_events_lost=0`
 
 ---
 
@@ -78,20 +78,20 @@ Windows 侧剩余不确定性集中在两处（G1 应设的实测项）：
 
 G1 已在 `docs/plan/G1-Windows采集PoC计划.md` 中落地 Rust 采集 PoC 骨架（正式 crate：`pl-core`/`pl-filemap`/`pl-etw`/`pl-baseline`/`pl-ipc`/`pl-service`；测试/压测工具与脚本位于 `demo/pl-lab`、`demo/scripts`，不属于正式交付物），并做了以下本轮可复核的验证：
 
-- 离线单测：`cargo test --workspace` 共 39 项通过（pl-core 16、pl-filemap 12（含首轮语义修正新增 3 项）、pl-ipc 5、pl-baseline 2、pl-etw 2、pl-service 2；pl-lab 无单测，由 `ipc-selftest` 等命令验证；含路径规范化、ring、映射管线、协议/认证、ETW 解析、身份签名、Flow、PID 过滤、服务分发）。
-- `pl-lab ipc-selftest`（免管理员）：命名管道认证握手 `hello_ok=true`、当前进程基线查询 `baseline_ok=true`、无会话 Stop 被拒 `stop_without_session_rejected=true`、未认证客户端被拒 `unauthenticated_client_rejected=true`。
-- `pl-lab baseline --pid <PID>`（免管理员）：当前 shell 返回进程条目（可执行路径 + working_set），`tcp_connections=[]`、`dns_cache=[]`。**DNS 缓存枚举在本机返回 0 条**，`Get-DnsClientCache` 同样为 0，需在 G2 评估 DNS-Client Operational 通道补足。
-- `pl-lab identity target\debug\pl-lab.exe`（免管理员）：`signature_status=not_signed` + SHA-256 fallback 正确输出。
-- 非管理员 `pl-lab etw-smoke --duration-sec 2`：ETW 会话启动返回 `EtwNativeError(IoError(Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }))`，输出 `elevated=false, ok=false`，复核"管理员硬依赖"。
+- 离线单测：`cargo test --workspace` 共 39 项通过（pl-core 16、pl-filemap 12（含首轮语义修正新增 3 项）、pl-ipc 5、pl-baseline 2、pl-etw 2、pl-service 2；demo/pl-lab 无单测，由 `ipc-selftest` 等命令验证；含路径规范化、ring、映射管线、协议/认证、ETW 解析、身份签名、Flow、PID 过滤、服务分发）。
+- `demo/pl-lab ipc-selftest`（免管理员）：命名管道认证握手 `hello_ok=true`、当前进程基线查询 `baseline_ok=true`、无会话 Stop 被拒 `stop_without_session_rejected=true`、未认证客户端被拒 `unauthenticated_client_rejected=true`。
+- `demo/pl-lab baseline --pid <PID>`（免管理员）：当前 shell 返回进程条目（可执行路径 + working_set），`tcp_connections=[]`、`dns_cache=[]`。**DNS 缓存枚举在本机返回 0 条**，`Get-DnsClientCache` 同样为 0，需在 G2 评估 DNS-Client Operational 通道补足。
+- `demo/pl-lab identity target\debug\pl-lab.exe`（免管理员）：`signature_status=not_signed` + SHA-256 fallback 正确输出。
+- 非管理员 `demo/pl-lab etw-smoke --duration-sec 2`：ETW 会话启动返回 `EtwNativeError(IoError(Os { code: 5, kind: PermissionDenied, message: "拒绝访问。" }))`，输出 `elevated=false, ok=false`，复核"管理员硬依赖"。
 - 管理员实机 `etw-smoke` / `map-accuracy` / `perf`（2026-12-16，`target\release\pl-lab.exe`，UAC 提权，脚本 `demo/scripts/run_g1_elevated.ps1`）：已执行并回填，结果见下节。
 
 ### G1 管理员实机量化结果（2026-12-16，release 构建）
 
 | 验证项 | 命令 | 关键结果 |
 |--------|------|----------|
-| ETW 通道冒烟 | `pl-lab etw-smoke --duration-sec 5 --etl smoke.etl` | `ok=true`；5s 捕获 raw 70,041 / kept 155 / filtered 24,419 / ignored 45,467；`parse_errors=0`、`etw_events_lost=0`、`ring_dropped=0`；`smoke.etl` 9.2 MB |
-| 映射准确率 | `pl-lab map-accuracy --duration-sec 20 --threads 2` | 真值 155,580 对（create/delete/read/rename/write 各 31,116），捕获 155,580 对，`matched=155,580`、`precision=1.0`、`recall=1.0`、`mismatch_rate=0.0`；Rename 源路径 31,116/31,116 正确；`unresolved_rate=3.96%`（6,423 条 `path=None` 事件，按 `(op,path)` 去重后未影响召回）；`etw_events_lost=0`、`ring_dropped=0`、`passed=true` |
-| 过滤性能 | `pl-lab perf --duration-sec 60 --threads 2`（含 loopback TCP） | 60s 窗口实际 55.76s；raw 8,541,953（约 153,191 事件/秒）、kept 547,613（约 9,821/秒）、filtered 90,547、ignored 7,903,793；`ring_dropped=0`、`etw_events_lost=0`、`parse_errors=0`；CPU 4.859s ≈ 单核 8.71%；RSS 起始 7.8 MB / 结束 123.8 MiB / 峰值 123.8 MiB；捕获文件事件 447,613（create 85,105、delete 85,104、read 99,183、rename 85,104、write 93,117）、网络事件 100,000（Connect/Accept 各 10,000、Copy/Disconnect/Recv/Send 各 20,000） |
+| ETW 通道冒烟 | `demo/pl-lab etw-smoke --duration-sec 5 --etl smoke.etl` | `ok=true`；5s 捕获 raw 70,041 / kept 155 / filtered 24,419 / ignored 45,467；`parse_errors=0`、`etw_events_lost=0`、`ring_dropped=0`；`smoke.etl` 9.2 MB |
+| 映射准确率 | `demo/pl-lab map-accuracy --duration-sec 20 --threads 2` | 真值 155,580 对（create/delete/read/rename/write 各 31,116），捕获 155,580 对，`matched=155,580`、`precision=1.0`、`recall=1.0`、`mismatch_rate=0.0`；Rename 源路径 31,116/31,116 正确；`unresolved_rate=3.96%`（6,423 条 `path=None` 事件，按 `(op,path)` 去重后未影响召回）；`etw_events_lost=0`、`ring_dropped=0`、`passed=true` |
+| 过滤性能 | `demo/pl-lab perf --duration-sec 60 --threads 2`（含 loopback TCP） | 60s 窗口实际 55.76s；raw 8,541,953（约 153,191 事件/秒）、kept 547,613（约 9,821/秒）、filtered 90,547、ignored 7,903,793；`ring_dropped=0`、`etw_events_lost=0`、`parse_errors=0`；CPU 4.859s ≈ 单核 8.71%；RSS 起始 7.8 MB / 结束 123.8 MiB / 峰值 123.8 MiB；捕获文件事件 447,613（create 85,105、delete 85,104、read 99,183、rename 85,104、write 93,117）、网络事件 100,000（Connect/Accept 各 10,000、Copy/Disconnect/Recv/Send 各 20,000） |
 
 说明与局限：
 - 首轮使用 **debug** 构建且默认 ETW 缓冲偏小，60s 采集 CPU 96%（单核）且 `etw_events_lost=964,402`；改为 **release** 构建、调大默认 ETW 缓冲（128 KB / min 16 / max 512）并修正事件语义后，同规模负载 `etw_events_lost=0`、CPU 降至 8.71% 单核。结论是性能预算必须基于 release 构建与足够 ETW 缓冲评估。

@@ -434,5 +434,5 @@ PRD 中“建议 ≥13”在 API 层面成立（核心事件 + 路径/进程 mut
 
 - **G0 已闭环**：ES entitlement 后台 `Assigned` + 门户启用；开发 profile 与 Developer ID `DIRECT` profile 均含 ES；SIP 开启 exec 正常；root + Full Disk Access 下 `es_new_client` 返回 `0` 并收到事件；ES 签名与公证（`notarytool` Accepted + `stapler` + `spctl` accepted）已验证。NE Developer ID 签名链（capabilities、宿主/扩展 profile、`-systemextension` entitlement、手动签名、公证与 Gatekeeper）已于 2026-12-16 验证。
 - **G1 已验证**：事件语义（TR-01/02、FR-3.2）、mute 降噪（NFR-1.2）、TR-09（root 无 FDA 返回 `ERR_NOT_PERMITTED`，FDA 为采集硬依赖）、进程归属边界、最小客户端开销、公证流程。
-- **G1 剩余专项**：真实 App + System Extension 原型（含系统扩展实际激活/运行）归属准确率与过滤后 CPU/内存开销；macOS 13 兼容 smoke test；PacketProvider 包级流量吞吐成本；Windows 的 FileObject→path 映射准确率与用户态过滤性能成本（Windows 采集面 11 项已于 2026-09-27 实测通过，见 `08-windows-采集路径实测.md`；交接文档见 `docs/handoff/Windows-平台交接.md`）。
+- **G1 剩余专项**：真实 App + System Extension 原型（含系统扩展实际激活/运行）归属准确率与过滤后 CPU/内存开销；macOS 13 兼容 smoke test；PacketProvider 包级流量吞吐成本；Windows 的 FileObject→path 映射准确率与用户态过滤性能成本（Windows 采集面 11 项已于 2026-09-27 实测通过；2026-12-16 G1 实机验证已回填：映射 precision/recall=1.0、mismatch=0，release 60s 压测 153k raw 事件/秒、CPU 约 8.71% 单核、峰值 RSS 123.8 MiB、`etw_events_lost=0`，见 `08-windows-采集路径实测.md`；交接文档见 `docs/handoff/Windows-平台交接.md`）。
 - **阶段判断**：G0 完成，具备进入 G1 PoC 的条件；G2 Core 待 G1 专项验证闭环后再进入。

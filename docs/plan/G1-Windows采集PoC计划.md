@@ -87,7 +87,7 @@
 | 实现 `pl-baseline` 基线快照（TCP/进程/DNS/签名身份） | 已完成 |
 | 实现 `pl-ipc` 认证 IPC（协议/认证/命名管道） | 已完成 |
 | 实现 `pl-service` 特权服务骨架（SCM + 管道循环） | 已完成 |
-| 实现 `pl-lab` 工具（基线/身份/ETW/映射准确率/性能/IPC 自测，已移至 `demo/pl-lab`） | 已完成 |
+| 实现 `demo/pl-lab` 工具（基线/身份/ETW/映射准确率/性能/IPC 自测，已移至 `demo/pl-lab`） | 已完成 |
 | 离线测试 `cargo test --workspace` 全绿 | 已完成 |
 | 管理员实机验证（etw-smoke / map-accuracy / perf） | 已完成（2026-12-16，release；数据见下节） |
 | 文档回写（PRD、08、交接清单、memory） | 已完成 |
