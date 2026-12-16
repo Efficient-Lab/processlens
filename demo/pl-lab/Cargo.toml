@@ -1,0 +1,18 @@
+[package]
+name = "pl-lab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pl-core = { path = "../../crates/pl-core" }
+pl-filemap = { path = "../../crates/pl-filemap" }
+pl-etw = { path = "../../crates/pl-etw" }
+pl-baseline = { path = "../../crates/pl-baseline" }
+pl-ipc = { path = "../../crates/pl-ipc" }
+pl-service = { path = "../../crates/pl-service" }
+windows.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true

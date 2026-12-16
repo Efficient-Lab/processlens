@@ -1,0 +1,11 @@
+[package]
+name = "pl-baseline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pl-core = { path = "../pl-core" }
+windows.workspace = true
+serde.workspace = true
+log.workspace = true

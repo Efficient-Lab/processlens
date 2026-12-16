@@ -1,0 +1,13 @@
+[package]
+name = "pl-etw"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pl-core = { path = "../pl-core" }
+pl-filemap = { path = "../pl-filemap" }
+ferrisetw2.workspace = true
+windows.workspace = true
+serde.workspace = true
+log.workspace = true

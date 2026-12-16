@@ -1,0 +1,14 @@
+[package]
+name = "pl-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pl-core = { path = "../pl-core" }
+pl-filemap = { path = "../pl-filemap" }
+pl-baseline = { path = "../pl-baseline" }
+windows.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true

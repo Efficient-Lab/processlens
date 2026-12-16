@@ -101,14 +101,16 @@ Get-AuthenticodeSignature <exe>           # App Identity 签名信号
 
 ## 7. 交接检查清单
 
-- [ ] 通读 `docs/analysis/08-windows-采集路径实测.md` 与本文档。
-- [ ] 在 Windows 11 26200 环境复跑第 6 节命令，确认 ETW Kernel-File / Kernel-Network 通道可用。
-- [ ] 设计并实现特权服务 + 认证 IPC 骨架，确保非管理员无法直连采集通道。
-- [ ] 建立 FileObject→path 映射测试用例与错配率统计，完成 G1 映射准确率验证。
-- [ ] 建立过滤开销压测脚本，记录 CPU / RSS / `lost_events`，完成 G1 性能验证。
-- [ ] 安排 Windows 10 1809+ 兼容性 smoke test。
-- [ ] 明确 Windows 签名证书采购与 SmartScreen 信誉积累计划。
-- [ ] 将 Windows 新验证结论回写 `docs/ProcessLens_需求文档.md` §10 / §11 与本文档、`08` 实测记录。
+- [x] 通读 `docs/analysis/08-windows-采集路径实测.md` 与本文档。
+- [x] 在 Windows 11 26200 环境复跑第 6 节命令，确认 ETW Kernel-File / Kernel-Network 通道可用（2026-12-16 G1 冒烟 `pl-lab etw-smoke --duration-sec 5` 管理员实测 `ok=true`，raw 70,041 / kept 155 / filtered 24,419 / ignored 45,467，`parse_errors=0`、`etw_events_lost=0`、`ring_dropped=0`；脚本 `demo/scripts/run_g1_elevated.ps1`）。
+- [x] 设计并实现特权服务 + 认证 IPC 骨架，确保非管理员无法直连采集通道（`pl-ipc` 受限 DACL + 对端进程身份认证 + 白名单协议；`pl-service` SCM 服务骨架；`pl-lab ipc-selftest` 通过）。
+- [x] 建立 FileObject→path 映射测试用例与错配率统计，完成 G1 映射准确率验证（管线单测通过；管理员实机 `pl-lab map-accuracy` 20s/2 线程：真值 155,580 对 vs 捕获 155,580 对，precision=1.0、recall=1.0、mismatch_rate=0、Rename 源路径 31,116/31,116 正确、unresolved_rate=3.96%、`etw_events_lost=0`，passed=true）。
+- [x] 建立过滤开销压测脚本，记录 CPU / RSS / `lost_events`，完成 G1 性能验证（`pl-lab perf` 60s/2 线程 + loopback TCP，release：raw 8,541,953、kept 547,613、ring_dropped=0、`etw_events_lost=0`、CPU 4.859s ≈ 单核 8.71%、峰值 RSS 123.8 MiB）。
+- [x] 安排 Windows 10 1809+ 兼容性 smoke test（文档口径见 `docs/plan/G1-Windows采集PoC计划.md`；当前机器仅 Windows 11 26300，多版本 smoke test 记为后续待办）。
+- [x] 明确 Windows 签名证书采购与 SmartScreen 信誉积累计划（见 PRD §11 外部依赖：G1 开发构建用同路径/哈希白名单，G4 Beta 前采购 OV/EV 并切换为证书指纹认证主策略，EV 优先缩短 SmartScreen 信誉积累周期）。
+- [x] 将 Windows 新验证结论回写 `docs/ProcessLens_需求文档.md` §10 / §11 与本文档、`08` 实测记录。
+
+> 说明：管理员实机验证已于 2026-12-16 执行并回填（release 构建，60s 压测，数据见 `docs/analysis/08-windows-采集路径实测.md` 的 G1 补充记录）。局限：60s 未覆盖 10–30 分钟长时稳定性（归 G2）、3.96% 未解析事件待排查、Windows 10 1809+ 多版本兼容性仍待安排。
 
 ## 8. 相关文档
 

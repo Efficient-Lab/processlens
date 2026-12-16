@@ -261,7 +261,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 | 阶段 | 工作 | Gate |
 |------|------|------|
 | G0 权限申请 | 提交 Apple Endpoint Security entitlement（注明 Developer ID 分发意图）；验证 NE Developer ID 配置：`-systemextension` 后缀 entitlement 值 + 手动签名 + provisioning profile | Apple 后台 App ID `com.efficient-lab.processlens`（explicit）Endpoint Security = `Assigned`（2026-12-16）；开发 profile 与 Developer ID `DIRECT` profile 均已含 ES entitlement，SIP 开启环境 signed App 正常 exec（不再 SIGKILL）；root + Full Disk Access 下 `es_new_client` 返回 0、`es_subscribe` 成功并收到事件（2026-12-16）；公证流程已验证（`notarytool` Accepted + `spctl` accepted，2026-12-16）；**ES 与 NE Developer ID 签名链均已闭环**（NE 宿主/扩展 profile + `-systemextension` entitlement + 手动签名 + 公证验证，2026-12-16，见 `docs/analysis/07`） |
-| G1 PoC | 拆为三项：①macOS 抓取目标 App 文件+网络事件并关联 process tree（ES 权限链路 2026-12-16 已打通：entitlement → SIP exec → root + FDA → 事件投递；事件语义、mute 降噪、公证与开销已初测：CREATE/RENAME 路径完整、WRITE 无字节数、CLOSE modified、es_mute_path 600→0、es_mute_process 600→2、notarytool Accepted + spctl accepted、5s 9314 事件 CPU 0.014s/RSS 4.7MiB；**进程归属边界已确认**：直接父子链可见，双 fork 靠 original_ppid+EXEC 缓存，LaunchServices/open 与外部 XPC/AppleEvents 委托无法归因给调用者，coalition 可辅助关联 App 的 XPC/extension；NE 签名链 2026-12-16 已验证；剩真实 App+System Extension 原型关联准确率、系统扩展激活与实际运行、过滤开销与 macOS 13 兼容 smoke test）；②macOS PacketProvider 包级流量通道吞吐成本验证（决定 bytes 是否保留）；③Windows 抓取目标 App 文件+网络事件（2026-09-27 实测 11 项全部通过：ETW Kernel-File/Kernel-Network 通道、PID/路径字段、bytes/连接生命周期、基线快照、签名信号与 Rust 工具链；剩 FileObject→path 映射准确率与用户态过滤性能成本两个验证项；平台交接见 `docs/handoff/Windows-平台交接.md`） | 单 Session 数据可信 |
+| G1 PoC | 拆为三项：①macOS 抓取目标 App 文件+网络事件并关联 process tree（ES 权限链路 2026-12-16 已打通：entitlement → SIP exec → root + FDA → 事件投递；事件语义、mute 降噪、公证与开销已初测：CREATE/RENAME 路径完整、WRITE 无字节数、CLOSE modified、es_mute_path 600→0、es_mute_process 600→2、notarytool Accepted + spctl accepted、5s 9314 事件 CPU 0.014s/RSS 4.7MiB；**进程归属边界已确认**：直接父子链可见，双 fork 靠 original_ppid+EXEC 缓存，LaunchServices/open 与外部 XPC/AppleEvents 委托无法归因给调用者，coalition 可辅助关联 App 的 XPC/extension；NE 签名链 2026-12-16 已验证；剩真实 App+System Extension 原型关联准确率、系统扩展激活与实际运行、过滤开销与 macOS 13 兼容 smoke test）；②macOS PacketProvider 包级流量通道吞吐成本验证（决定 bytes 是否保留）；③Windows 抓取目标 App 文件+网络事件（2026-09-27 实测 11 项全部通过：ETW Kernel-File/Kernel-Network 通道、PID/路径字段、bytes/连接生命周期、基线快照、签名信号与 Rust 工具链；2026-12-16 G1 PoC 代码骨架与管理员实机验证完成：正式 crate = `pl-core`/`pl-filemap`/`pl-etw`/`pl-baseline`/`pl-ipc`/`pl-service`，测试/压测工具与脚本放入 `demo/`（`demo/pl-lab`、`demo/scripts`），离线单测 39 项全绿，`pl-lab ipc-selftest`/`baseline`/`identity` 本机通过，非管理员 `etw-smoke` 被拒访问复核；release 构建管理员实机结果：映射准确率（20s、2 线程）真值 155,580 对 vs 捕获 155,580 对，precision=1.0 / recall=1.0 / mismatch_rate=0 / Rename 源路径 31,116/31,116 正确 / unresolved_rate=3.96% / `etw_events_lost=0` / passed=true；过滤性能（60s、2 线程 + loopback TCP）raw 8,541,953（约 153k/s）、kept 547,613（约 9.8k/s）、`ring_dropped=0`、`etw_events_lost=0`、CPU 4.859s ≈ 单核 8.71%、峰值 RSS 123.8 MiB；局限：60s 未覆盖 10–30 分钟长时稳定性（归 G2）、3.96% 未解析事件待排查、Windows 10 1809+ 多版本兼容性待安排；平台交接见 `docs/handoff/Windows-平台交接.md`，计划见 `docs/plan/G1-Windows采集PoC计划.md`） | 单 Session 数据可信 |
 | G2 Core | 统一事件模型、SQLite、聚合、Timeline、Export | 10–30 分钟 Session 稳定 |
 | G3 UX | App Picker、Summary、敏感路径、域名聚合、权限 onboarding | 非安全专业用户可看懂 |
 | G4 Beta | 签名、公证、安装/卸载、崩溃恢复、性能 | 真实用户环境可持续使用 |
@@ -275,8 +275,8 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 | ES/NE 权限与签名链路、公证与降噪已验证，进程归属边界与真实原型未闭环 | macOS 核心功能无法正式分发；用户误以为所有委托操作都能归因到目标 App | 2026-12-16 开发/Developer ID profile 均含 ES、SIP 开启 exec 正常、root + FDA 下 `es_new_client` 成功并收到事件；ES 与 NE 公证流程均已验证（Accepted + spctl accepted）；NE 签名链详见 `docs/analysis/07`；mute 与开销已初测；**归因边界**：直接父子链/子进程可见，LaunchServices 唤起的外部 App 与 XPC/AppleEvents 委托给外部服务的操作不可归因给调用者，产品文案与 UI 需明确“目标 App 及其进程树/coalition 成员”，并尽快用真实 App+System Extension 原型验证关联准确率与 macOS 13 兼容性 |
 | Helper/XPC 归属错误 | 漏掉或错算行为 | 签名/Bundle/父子进程多信号归属（FR-1.5）；Windows 侧以 Kernel-Network PID 字段 + WFP appId 多信号归属（已实测）；Processes 页展示归属依据供核对 |
 | 网络域名无法完整解析 | 只能看到 IP 或 hostname 不完整 | 诚实展示可得字段（FR-4.3）；DNS/flow 关联已升 P0（FR-4.4，Windows 实现路径已实测） |
-| Windows FileObject→path 映射错配 | 文件路径错误或缺失 | G1 专项验证映射准确率；缺失时降级展示 file object id + 卷路径；Plan B 为 minifilter 驱动（分发成本上升） |
-| 事件量大影响性能 | 目标 App 或系统变慢 | 按平台能力尽早过滤、用户层批处理、ring buffer（NFR-1.2）；Windows 实测 2 秒约 4.6 万条全系统事件，用户态过滤成本列入 G1 验证 |
+| Windows FileObject→path 映射错配 | 文件路径错误或缺失 | G1 专项验证：`pl-filemap` 管线已实现映射/回退/降级/错配计数与单测；管理员实机 `pl-lab map-accuracy`（20s/2 线程）真值 155,580 对 vs 捕获 155,580 对，precision=1.0、recall=1.0、mismatch_rate=0、Rename 源路径 31,116/31,116 正确、unresolved_rate=3.96%、passed=true；缺失时降级展示 file object id + 卷路径；Plan B 为 minifilter 驱动（当前不需要） |
+| 事件量大影响性能 | 目标 App 或系统变慢 | 按平台能力尽早过滤、用户层批处理、ring buffer（NFR-1.2）；Windows 实测 2 秒约 4.6 万条全系统事件；G1 release 实机 `pl-lab perf`（60s、2 线程 + loopback TCP）：raw 8,541,953（约 153k/s）、kept 547,613（约 9.8k/s）、`ring_dropped=0`、`etw_events_lost=0`、CPU 4.859s ≈ 单核 8.71%、峰值 RSS 123.8 MiB；注意 debug 构建同负载 CPU 96% 且丢事件 964,402，性能预算须基于 release + 足够 ETW 缓冲（默认 128KB/min16/max512）评估 |
 | 用户把时序当因果 | 误判隐私行为 | 统一 UI 文案标注（FR-5.9） |
 | 免费项目维护成本 | 拖累收费产品开发 | 严格 P0 边界；不做 blocking / IDS / malware DB / HTTPS decrypt |
 
@@ -284,7 +284,7 @@ macOS 精准文件事件归因依赖 Endpoint Security entitlement，需向 Appl
 
 - Apple Endpoint Security entitlement 正式分发闭环（后台 `Assigned` 且门户已启用，2026-12-16，App ID `com.efficient-lab.processlens`；开发 profile 与 Developer ID `DIRECT` profile 均已验证 exec 生效，root + FDA 实测与公证流程验证通过；NE 为自助开启，无需审批）
 - Apple Developer ID 签名与公证服务
-- Windows 代码签名证书（OV/EV）与 SmartScreen 信誉积累（Windows beta 先行时为分发硬门槛）
+- Windows 代码签名证书（OV/EV）与 SmartScreen 信誉积累（Windows beta 先行时为分发硬门槛）；计划：G1 内部 PoC 使用未签名开发构建（IPC 用同路径/哈希白名单，仅限开发环境）；G4 Beta 前采购 OV/EV 证书，对服务与 GUI 统一签名并以证书指纹作为 IPC 对端认证主策略；EV 证书优先用于缩短 SmartScreen 信誉积累周期，OV 需在 Beta 分发期间持续积累信誉；采购与证书主体备案作为 G4 前置依赖
 - 开源传播渠道：GitHub / HN / Reddit（品牌目标，非功能依赖）
 
 ---

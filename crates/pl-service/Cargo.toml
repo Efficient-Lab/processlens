@@ -1,0 +1,17 @@
+[package]
+name = "pl-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pl-core = { path = "../pl-core" }
+pl-etw = { path = "../pl-etw" }
+pl-baseline = { path = "../pl-baseline" }
+pl-filemap = { path = "../pl-filemap" }
+pl-ipc = { path = "../pl-ipc" }
+windows.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true

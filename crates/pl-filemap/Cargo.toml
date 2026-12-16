@@ -1,0 +1,10 @@
+[package]
+name = "pl-filemap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pl-core = { path = "../pl-core" }
+serde.workspace = true
+log.workspace = true
